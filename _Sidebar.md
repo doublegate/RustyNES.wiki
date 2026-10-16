@@ -7,7 +7,7 @@
 
 ### Architecture
 - [[Architecture-Overview]]
-- [[Lockstep-Scheduler]]
+- [[Scheduler]]
 - [[CPU-2A03]]
 - [[PPU-2C02]]
 - [[APU-Mixer]]

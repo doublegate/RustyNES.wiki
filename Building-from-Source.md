@@ -1,96 +1,52 @@
 # Building from Source
 
-This guide covers building the RustyNES project across its various platforms.
+The authoritative build instructions are the [README's quick start](https://github.com/doublegate/RustyNES/blob/main/README.md#quick-start), [`docs/build-and-tooling.md`](https://github.com/doublegate/RustyNES/blob/main/docs/build-and-tooling.md) and [`CONTRIBUTING.md`](https://github.com/doublegate/RustyNES/blob/main/CONTRIBUTING.md). This page summarises them.
 
-## Prerequisites
+## Toolchain
 
-1. **Rust Toolchain**: RustyNES targets Rust **1.96** (Edition 2024). Install Rust via [rustup](https://rustup.rs/).
-2. **System Dependencies (Linux)**:
-   If you're building the desktop frontend on Linux, you need wgpu/winit/cpal dependencies:
-   ```bash
-   # Debian/Ubuntu:
-   sudo apt-get install -y libxkbcommon-dev libwayland-dev libxkbcommon-x11-dev libasound2-dev libudev-dev
-   # Arch/CachyOS:
-   sudo pacman -S --needed libxkbcommon wayland alsa-lib systemd-libs
-   ```
-
-## Standard Desktop Build
-
-To build and run the default desktop application (`rustynes-frontend`):
+The toolchain is pinned in [`rust-toolchain.toml`](https://github.com/doublegate/RustyNES/blob/main/rust-toolchain.toml) (Rust 1.99 at v3.2.0; the workspace uses edition 2024), so `rustup` installs the right version automatically. On Linux the window, GPU and audio stack need a few system libraries:
 
 ```bash
-# Build the workspace
-cargo build --release --workspace
-
-# Run the emulator
-cargo run --release -p rustynes-frontend -- path/to/rom.nes
+# Ubuntu / Debian
+sudo apt-get install -y libxkbcommon-dev libwayland-dev libxkbcommon-x11-dev libasound2-dev libudev-dev
+# Arch / CachyOS
+sudo pacman -S --needed libxkbcommon wayland alsa-lib systemd-libs
 ```
 
-## Testing and Quality Gates
+The optional `retroachievements` feature needs a C compiler on every platform, as does native Lua scripting.
 
-RustyNES maintains a strict 100% AccuracyCoin testing bar. Ensure your changes pass all tests before submitting PRs.
+## Desktop
 
 ```bash
-# Run unit and integration tests
-cargo test --workspace
+cargo run --release -p rustynes-frontend -- path/to/rom.nes
 
-# Run with test ROM suites (AccuracyCoin/blargg)
-cargo test --workspace --features test-roms
+# Every native feature at once (RetroAchievements, Lua, host IPC, HD packs,
+# debugger telemetry, A/V recording): the `full` feature, via a cargo alias.
+cargo full-run path/to/rom.nes
+cargo full-build
+```
 
-# Formatting and linting (CI Gates)
+Do not build with `--all-features`: some features are mutually exclusive (the native and WebAssembly Lua backends, for example), so CI and the hooks always name features explicitly.
+
+## WebAssembly
+
+Install [trunk](https://trunkrs.dev) and run `trunk serve` (development) or `trunk build --release` in `crates/rustynes-frontend/web`. The default browser build is `wasm-winit`; `--no-default-features --features wasm-canvas` gives a lighter embed. The wasm-bindgen version pinned in `web/Trunk.toml` must match the library version in `Cargo.lock`.
+
+## Libretro core
+
+The crate `Makefile` in `crates/rustynes-libretro` builds the `rustynes_libretro` shared library for the host platform. See [[Libretro-Core]].
+
+## Mobile
+
+The Android and iOS apps have their own build instructions in [`docs/android.md`](https://github.com/doublegate/RustyNES/blob/main/docs/android.md) and [`docs/ios.md`](https://github.com/doublegate/RustyNES/blob/main/docs/ios.md).
+
+## Quality gates
+
+CI requires these to pass. [`CONTRIBUTING.md`](https://github.com/doublegate/RustyNES/blob/main/CONTRIBUTING.md) has the full pull-request checklist, including the `no_std` cross-compile of the chip stack, and [`AGENTS.md`](https://github.com/doublegate/RustyNES/blob/main/AGENTS.md) lists the per-feature clippy runs.
+
+```bash
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
-```
-
-## Libretro Core
-
-To build the RetroArch core (`rustynes-libretro`):
-
-```bash
-cd crates/rustynes-libretro
-make
-```
-
-The output will be the appropriate shared library for your platform (`rustynes_libretro.so`, `.dylib`, or `.dll`).
-
-## WebAssembly (WASM) Build
-
-To build the web frontend, you'll need the `wasm32-unknown-unknown` target and `trunk`:
-
-```bash
-rustup target add wasm32-unknown-unknown
-cargo install trunk
-```
-
-Run the dev server:
-
-```bash
-cd crates/rustynes-frontend/web
-trunk serve
-```
-
-Or build for production (creates output in `dist/`):
-
-```bash
-cd crates/rustynes-frontend/web
-trunk build --release
-```
-
-## Maximal Native Build
-
-The `full` feature aggregates every optional native feature (retroachievements, scripting, script-ipc, hd-pack, debug-hooks, av-record) that is off by default in standard builds.
-
-```bash
-# Build with all optional features enabled
-cargo build --release -p rustynes-frontend --features full
-```
-
-## Mobile Builds
-
-For mobile, you'll need Android Studio (for the JNI host in `crates/rustynes-android` / `android/` directory) and/or Xcode (for `crates/rustynes-ios` / `ios/` directory). The core is bridged via `rustynes-mobile` using UniFFI.
-
-```bash
-# Example: Adding required targets for Android
-rustup target add aarch64-linux-android x86_64-linux-android
-cargo install cargo-ndk
+cargo test --workspace
+cargo test --workspace --features test-roms   # adds the test-ROM suites
 ```

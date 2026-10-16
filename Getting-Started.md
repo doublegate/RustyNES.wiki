@@ -1,41 +1,33 @@
 # Getting Started
 
-RustyNES is a cycle-accurate Nintendo Entertainment System emulator written in pure Rust. It's available as a desktop app, mobile app, and a libretro core.
+The full user guide is in the repository at [`docs/user-guide/`](https://github.com/doublegate/RustyNES/blob/main/docs/user-guide/README.md); start with its [getting-started page](https://github.com/doublegate/RustyNES/blob/main/docs/user-guide/getting-started.md). This page is a short summary.
 
-## Quick Start (Desktop)
+## Get the emulator
 
-### Downloading the App
-You can download the latest pre-compiled binaries for Windows, macOS, and Linux from the [Releases page](https://github.com/doublegate/RustyNES/releases). 
+- **Desktop:** pre-built binaries are on the [Releases page](https://github.com/doublegate/RustyNES/releases) for Linux `x86_64`, macOS on Apple silicon and Windows `x86_64`. Other platforms build from source ([[Building-from-Source]]).
+- **Browser:** the hosted build at [doublegate.github.io/RustyNES](https://doublegate.github.io/RustyNES/) needs no install.
+- **Android, iOS, RetroArch:** see [[Mobile-and-Cross-Platform]] and [[Libretro-Core]].
 
-### First Launch
-When you open RustyNES, you'll be greeted with a menu bar and a status bar framing a blank screen.
+## First run
 
-1. **Load a ROM**: Go to `File` → `Open ROM` or press `F12`. Select your `.nes` or `.fds` file. You can also drag-and-drop a file directly into the emulator window.
-2. **Play**: The game will start immediately.
-3. **Save/Load State**: Press `F1` to save a state and `F4` to load it. Hold `F5` to rewind gameplay.
+Launch `rustynes` with a ROM path, or launch it without one and open a ROM with **F12**, the File menu, or by dragging a `.nes` / `.fds` file onto the window. `rustynes --help` lists the command-line options, and `rustynes help` opens an interactive guide.
 
-### Default Controls
+Default keys, as listed in the [README](https://github.com/doublegate/RustyNES/blob/main/README.md#controls) at v3.2.0:
 
-* **D-pad:** Arrow keys
-* **A button:** Z
-* **B button:** X
-* **Start:** Enter
-* **Select:** Right Shift
+| Action | Player 1 | Player 2 |
+| --- | --- | --- |
+| D-pad | Arrow keys | W / A / S / D |
+| A / B | Z / X | Q / E |
+| Start / Select | Enter / Right Shift | P / R |
 
-**Player 2:**
-* **D-pad:** WASD
-* **A button:** Q
-* **B button:** E
-* **Start:** P
-* **Select:** L
+Save and load state are F1 / F4, rewind is F5 (held), the menu bar toggles with M, and the debugger with the backquote key. USB gamepads bind to player 1 automatically. Every binding can be changed in Settings or in the TOML configuration; the [controls guide](https://github.com/doublegate/RustyNES/blob/main/docs/user-guide/controls.md) is the complete, current list.
 
-### Gamepads
-USB gamepads are automatically bound to Player 1 (using an Xbox-style layout: South=A, West=B, Start, Back/Select, DPad). You can rebind inputs via `View` → `Settings` → `Input`.
+## What it loads
 
-### Debugger
-Press the backquote key `` ` `` (or `~`) to toggle the debugger overlay. This gives you deep access to the CPU, PPU, Memory, and more for development or TAS tools.
+iNES and NES 2.0 (`.nes`), UNIF (`.unf`), Famicom Disk System images (`.fds`, with your own `disksys.rom`), single-ROM `.zip` archives, and `.ips` / `.ups` / `.bps` soft patches. Details and caveats are in the [compatibility guide](https://github.com/doublegate/RustyNES/blob/main/docs/user-guide/compatibility.md).
 
-## Supported Formats
-RustyNES supports standard `iNES` and `NES 2.0` ROM files (`.nes`). It also supports Famicom Disk System (`.fds`) files, NSF chiptune files, UNIF files, and soft-patching with `.ips`, `.ups`, and `.bps` files. You can load `.zip` files containing games directly.
+No commercial ROMs are distributed with RustyNES. Use dumps of cartridges you own, or homebrew.
 
-*Note: You must provide your own ROMs legally obtained from your own cartridges or from homebrew developers. Commercial Nintendo ROMs are never provided.*
+## Upgrading from v2.x
+
+v3.0.0 was a major release: save states and movies from earlier versions are refused, netplay peers must be on the same emulation epoch, and saves are keyed to the ROM without its header. The [v3.0.0 release notes](https://github.com/doublegate/RustyNES/blob/main/.github/release-notes/v3.0.0.md) list every change by audience.

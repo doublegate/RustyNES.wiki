@@ -1,39 +1,28 @@
 # Roadmap
 
-This page outlines the historical engine-lineage development, current status, and the forward path for RustyNES.
+**Planning entry point:** [`to-dos/ROADMAP.md`](https://github.com/doublegate/RustyNES/blob/main/to-dos/ROADMAP.md). **Versioning policy and history:** [`VERSION-PLAN.md`](https://github.com/doublegate/RustyNES/blob/main/VERSION-PLAN.md). **One plan per release:** [`to-dos/plans/`](https://github.com/doublegate/RustyNES/blob/main/to-dos/plans/README.md). **What has shipped:** [`CHANGELOG.md`](https://github.com/doublegate/RustyNES/blob/main/CHANGELOG.md).
 
-## Current Status
+## Where things stand
 
-**Current release:** **RustyNES v1.9.9 "Workshop"**
-RustyNES is a multi-platform emulation suite built on a single, byte-identical cycle-accurate core (Mesen2 / higan / ares accuracy bar: 100% AccuracyCoin). The project includes a desktop application, Android/iOS hosts, and a libretro core.
+The current release is **v3.2.0 "Confluence"** (2026-10-15). v3.0.0 "Cornerstone" (2026-10-06) was the API major: it gathered every breaking change since v2.x and added an emulation epoch for movies and netplay ([ADR 0043](https://github.com/doublegate/RustyNES/blob/main/docs/adr/0043-v3-is-the-api-major-and-a-release-candidate-core.md), [ADR 0045](https://github.com/doublegate/RustyNES/blob/main/docs/adr/0045-a-core-timing-epoch-guards-movies-and-netplay.md)). v3.0.1 and v3.1.0 followed, and v3.2.0 is built on them.
 
-**Features include:**
-- Cycle-accurate lockstep CPU/PPU scheduling.
-- 172 mapper families supported.
-- Robust developer/TAS tooling (piano-roll TAStudio, event-viewer heatmap, memory/PPU debuggers).
-- Cross-platform determinism (Android, iOS, WebAssembly, Libretro, Desktop).
-- Native RetroAchievements, direct-IP/LAN room-code netplay, rollback, and run-ahead support.
-- Lua scripting engine.
-- HD-Pack builder and expansion audio (VRC6, Sunsoft 5B, Namco 163, MMC5, VRC7, FDS).
+## The planned line (plans, not releases)
 
-## The Path to v2.0.0 and Beyond
+Everything below is a plan recorded in the repository, drafted on 2026-10-07 in [`to-dos/plans/v3.1-to-v4.0-line-plan.md`](https://github.com/doublegate/RustyNES/blob/main/to-dos/plans/v3.1-to-v4.0-line-plan.md). Scope, numbering and order can change; the plan files are the reference.
 
-### v2.0.0 "Timebase" (Future)
-The **integer/fractional master-clock timebase refactor (ADR 0002)** is the next major architectural milestone. It replaces the "3 PPU dots per CPU cycle" integer-lockstep model with an exact integer master clock (Mesen2's fractional model) to adjust the phase relationship between CPU and PPU. This breaking change closes hard-tier accuracy residuals (e.g., C1 IRQ-sample cases, $2002 NMI-suppression sub-cycle race, PAL 3.2:1 ratio).
+- **v3.3.0 to v3.8.0:** emulator accuracy themes alongside phases of the MiSTer FPGA core's development, verified in simulation. The [v3.3.0 plan](https://github.com/doublegate/RustyNES/blob/main/to-dos/plans/v3.3.0-plan.md) is the next slot.
+- **v3.9.0:** a feature freeze for the FPGA core and a release-candidate pair, mobile signing set up, and preparation for v4.0.0.
+- **A hardware release at the end of v3.9.x:** the FPGA core run on a SuperStation One and the mobile apps run on real devices, then free store listings ([`v3.x-hardware-verification-plan.md`](https://github.com/doublegate/RustyNES/blob/main/to-dos/plans/v3.x-hardware-verification-plan.md)).
+- **v4.0.0:** the remaining public enums made `#[non_exhaustive]`, and feature parity for the FPGA core.
 
-### v2.1.0 Mobile Finalization (Future)
-Following the v2.0.0 "Timebase" refactor, the mobile apps (Android and iOS) will undergo finalization and QA for their official app store launches.
-- **Android:** Flavor split into `foss` (F-Droid/sideload) and `play` (Google Play with proprietary SDKs).
-- **iOS:** Transitioning from TestFlight to the Apple App Store and AltStore PAL.
-- **Monetization:** An ad-supported freemium model via AppLovin MAX and RevenueCat, with a one-time unlock for premium features.
+A format break no longer requires a major version; a change that alters emulated output raises the emulation epoch instead (`VERSION-PLAN.md`).
 
-### Beyond v2.0.0
-- **Browser/WASM Lua Maturity:** Bring the web piccolo backend closer to native feature parity.
-- **Browser RetroAchievements:** Complete the wasm trampoline marshalling and live-browser verification for the web port.
-- **Vs. DualSystem Emulation:** Full two-CPU/two-PPU dual-console emulation.
-- **Long-tail Mapper Coverage:** Expand coverage toward the full ~300-mapper set for 100% TASVideos compatibility.
+## The MiSTer FPGA core
 
-## Engine Lineage (Historical)
-The internal engine line (v0.9.x → v2.x markers) produced the v1.0.0 technology. The engine-lineage "v2.0" master-clock work already shipped inside the RustyNES v1.0.0 core and took AccuracyCoin to 100%. The forward **RustyNES v2.0.0 "Timebase"** is a different milestone. 
+A sibling project is writing a new NES core in SystemVerilog from public documentation, using RustyNES as its verification oracle ([ADR 0037](https://github.com/doublegate/RustyNES/blob/main/docs/adr/0037-mister-fpga-core-independent-hdl-implementation.md), [`docs/mister.md`](https://github.com/doublegate/RustyNES/blob/main/docs/mister.md)). Its bitstreams are **release candidates: no hardware has run any of them yet**, so a booting core on real hardware is not claimed.
 
-See `CHANGELOG.md` for a complete history of all release versions.
+## Two meanings of "v2.0"
+
+Older documents mention an engine-lineage "v2.0" master-clock milestone. That work shipped inside the v1.0.0 production core and is not a RustyNES release. RustyNES's own **v2.0.0 "Timebase"** (2026-07-03) is a different milestone, which replaced the dot-lockstep scheduler with the current one ([[Scheduler]]).
+
+Items that were considered and deferred are tracked on [[Deferred-Features]].

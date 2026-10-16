@@ -1,21 +1,15 @@
-# Deferred and Carryover Features
+# Deferred Features
 
-While RustyNES achieves 100% AccuracyCoin validation on its core, there is a comprehensive list of features that have been explicitly deferred or carried over for future implementation (documented in `to-dos/DEFERRED-AND-CARRYOVER-FEATURES.md`).
+The authoritative backlog of deferred, carried-over and not-yet-implemented features is [`to-dos/DEFERRED-AND-CARRYOVER-FEATURES.md`](https://github.com/doublegate/RustyNES/blob/main/to-dos/DEFERRED-AND-CARRYOVER-FEATURES.md). Each entry is marked open `[ ]` or closed `[x]`, and a closed entry cites the release, commit, file or test that closed it, so the file records what was decided as well as what remains. Planned work is scheduled in [`to-dos/ROADMAP.md`](https://github.com/doublegate/RustyNES/blob/main/to-dos/ROADMAP.md) (see [[Roadmap]]).
 
-This catalogue ensures transparency regarding what is and is not supported in the current release.
+Known accuracy approximations are listed separately, with their evidence, in [`docs/accuracy-ledger.md`](https://github.com/doublegate/RustyNES/blob/main/docs/accuracy-ledger.md).
 
-## Major Deferred Work
+## Corrections to earlier versions of this page
 
-### Vs. DualSystem Emulation
-RustyNES detects Vs. DualSystem ROMs via the NES 2.0 header but does not currently emulate them. DualSystem requires dual-CPU, dual-PPU, and dual-WRAM instances running in parallel. This is explicitly deferred until post-v2.0.0.
+Earlier versions of this page listed items that have since shipped. According to the catalogue:
 
-### Fractional Master-Clock Timebase
-The current core uses a strict integer-lockstep "3 PPU dots per CPU cycle" model. While this achieves 100% coverage on existing test ROMs, esoteric edge cases (like the exact PAL 3.2:1 CPU:PPU ratio and obscure C1 IRQ-sample races) require a fractional master clock. This is planned for the v2.0.0 refactor (ADR 0002).
+- **The master-clock timebase** shipped in v2.0.0 "Timebase" ([[Scheduler]]).
+- **Vs. DualSystem emulation** shipped in v2.0.0, and reached the web and mobile builds in v2.9.7.
+- **Mapper breadth** has grown well past the figure given here before; [`docs/mappers.md`](https://github.com/doublegate/RustyNES/blob/main/docs/mappers.md) has the current count and tiers.
 
-### WebAssembly Enhancements
-The WASM build works flawlessly for playing games, but deeper integrations are deferred:
-- **Browser RetroAchievements:** Requires Auth-proxy deployments and wasm trampoline marshalling.
-- **Complete Piccolo Parity:** Bringing the pure-Rust Lua parser up to complete parity with the native C-based `mlua` interpreter.
-
-### Long-Tail Mapper Support
-Currently, RustyNES supports 172 mapper families. The long tail of ~130 obscure, unlicensed, or pirate mappers remains deferred to future feature passes to ensure that TASVideos compatibility can eventually reach 100%.
+Two browser items are recorded as incomplete: browser RetroAchievements (casual-only, [ADR 0015](https://github.com/doublegate/RustyNES/blob/main/docs/adr/0015-browser-retroachievements-carryover.md)) still lists an auth-proxy deployment and live verification as maintainer steps, and the experimental browser Lua backend is not at parity with the native one. Their status is in the catalogue, [`docs/cheevos-browser.md`](https://github.com/doublegate/RustyNES/blob/main/docs/cheevos-browser.md) and [`docs/scripting.md`](https://github.com/doublegate/RustyNES/blob/main/docs/scripting.md).

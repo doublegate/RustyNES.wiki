@@ -1,46 +1,30 @@
 # Testing Strategy
 
-Define the layered testing approach that takes the project from "compiles" to "passes the cycle-accuracy bar set by Mesen2 and ares". Tests are the primary specification — when written-down rules conflict, the test ROM behavior wins.
+**Specification:** [`docs/testing-strategy.md`](https://github.com/doublegate/RustyNES/blob/main/docs/testing-strategy.md). **Current results:** [`docs/STATUS.md`](https://github.com/doublegate/RustyNES/blob/main/docs/STATUS.md#test-roms). **Known approximations:** [`docs/accuracy-ledger.md`](https://github.com/doublegate/RustyNES/blob/main/docs/accuracy-ledger.md).
 
-## Layer 1 — Unit Tests (Per Crate)
-Each crate has its own `#[test]` coverage in `src/` and `tests/`:
-- `rustynes-cpu`: every opcode × every addressing mode (~600 cases). Property tests via `proptest` for arithmetic flag correctness.
-- `rustynes-ppu`: register read/write semantics; OAMADDR rules; sprite evaluation FSM.
-- `rustynes-apu`: register layout; frame counter sequence per mode; mixer table values (compared against the closed-form formula within 0.1%).
-- `rustynes-mappers`: per-mapper bank-resolution tables; MMC1 serial protocol; MMC3 IRQ counter (deterministic toggle test).
+The project's working definition of "cycle-accurate" is the public test-ROM suites: **when a document and a passing test ROM disagree, the ROM wins** and the document is corrected. The accuracy claims are meant to be checked by running those suites, not taken on trust.
 
-## Layer 2 — Golden-Log Compare (CPU Only)
-`nestest.nes` is the canonical 6502 golden master. The test harness forces PC to `$C000`, captures state `(PC, A, X, Y, P, SP, CYC, PPU dot, scanline)` after each instruction, and diffs against the bundled Nintendulator log. **Target: 0-diff.**
+## The layers
 
-## Layer 3 — Test ROM Corpus (Subsystem Coverage)
-The full blargg + kevtris + community test ROM suite. Each ROM is run headlessly until complete, and its status code/string is asserted.
+1. **Unit tests** in each crate: opcodes and flags, PPU register rules and sprite evaluation, APU sequencing and mixer tables, per-mapper banking and IRQ counters.
+2. **Golden CPU log:** `nestest` compared line by line against the Nintendulator log, with zero diff as the target.
+3. **Test-ROM corpus:** blargg, kevtris and community suites (CC0 / public-domain ROMs in `tests/roms/`), and the AccuracyCoin battery, read from RAM rather than from the screen. Tests that are known to fail are kept as `#[ignore]` probes that fail loudly if their behaviour changes.
+4. **Golden framebuffers and audio** for freely distributable ROMs.
+5. **Commercial-ROM oracle** (local only): SHA-256-pinned dumps you supply under the git-ignored `tests/roms/external/`, with framebuffer, cycle-count and audio hashes asserted against committed snapshots. CI never depends on these files; only the snapshots, not the ROMs, are committed.
+6. **Co-simulation** against an independently written SystemVerilog core (see [[Architecture-Overview]] and [`docs/mister.md`](https://github.com/doublegate/RustyNES/blob/main/docs/mister.md)).
+7. **Fuzzing** of every untrusted-input parser (cartridge, save state, movie, movie import, netplay messages) and the register interfaces, run in CI with a fixed seed.
+8. **CI gates:** format, clippy with warnings as errors across the enumerated feature sets, rustdoc, the test-ROM suites, a line-coverage floor, the `no_std` cross-build, the libretro targets and a frame-time regression gate.
 
-| Category | ROMs | Pass target |
-|----------|------|-------------|
-| CPU instruction | `instr_test_v5/*` (16) | All |
-| CPU timing | `cpu_timing_test6`, `instr_timing` (2) | All strict-pass on full `Nes` |
-| CPU branches | `branch_timing_tests/*` (3) | All |
-| CPU interrupts | `cpu_interrupts_v2/*` (5) | All except 3 C1-axis residuals |
-| PPU VBL/NMI | `ppu_vbl_nmi/*` (10) | All |
-| PPU sprite | `sprite_overflow_tests/*` (5), `sprite_hit_tests` | All |
-| APU | `apu_test/*` (8), `apu_mixer/*` (4) | All |
-| DMC DMA | `dmc_dma_during_read4/*` (4) | All |
-| MMC3 | `mmc3_test_2/*` (5), `mmc3_irq_tests/*` (6) | All except known ADR-0002 residuals |
-| Accuracy battery | `AccuracyCoin` (single ROM) | **100% (139/139, 0 fail)** |
+## Headline results at v3.2.0
 
-## Layer 4 — Golden Framebuffer / Audio Comparison
-For a curated corpus of freely-distributable demos, the harness runs for 600 frames deterministically, captures frames 60/180/300/600, and compares pixel-exact against a stored reference generated from Mesen2. Audio computes PSNR against a stored reference WAV.
+At v3.2.0 the README reports AccuracyCoin 146/146 at upstream `f5f41dc2`, `nestest` 0-diff, and blargg's CPU interrupt, APU (NTSC and PAL) and MMC3 suites with the exceptions it lists. The 144/144 reported before v3.1.0 was overstated (an older ROM's fail path fell through to a pass); the v3.1.0 re-sync found and fixed the hidden failure. For anything more specific, read `docs/STATUS.md`, which is updated with each release.
 
-## Layer 4.5 — Commercial-ROM Oracle
-A 99-title regression gate covering the commercial library. 
-- ROM SHA-256 + framebuffer FNV-1a 64-bit hash + cumulative CPU cycle count + audio hash + sample count, all asserted against a committed `insta` snapshot.
-- Discoverable coverage for `.nes`, `.unf`, `.fds`, and `.zip` archives.
+## Running the suites
 
-## Layer 5 — Fuzz Testing
-`cargo-fuzz` harnesses for:
-- **Cartridge parser**: arbitrary `&[u8]`. Must not panic.
-- **CPU step**: arbitrary RAM contents + opcode sequence.
-- **Mapper writes**: arbitrary write sequences.
+```bash
+cargo test --workspace                          # unit + integration
+cargo test --workspace --features test-roms     # + the test-ROM suites
+cargo test -p rustynes-cpu nestest              # one crate, one test name
+```
 
-## Layer 6 — CI Gating
-GitHub Actions workflow enforces linting, `no_std` compilation on embedded targets, full test suites, and regression checks across Linux, macOS, and Windows.
+The `accuracy-ledger` and `STATUS` documents explain which failures are expected and why.

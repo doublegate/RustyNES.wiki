@@ -1,77 +1,46 @@
 # Architecture Overview
 
-## Purpose
-This document fixes the high-level architectural decisions for RustyNES. Subsystem docs take these as given and elaborate one chip each.
+**Read next:** the [README's architecture section](https://github.com/doublegate/RustyNES/blob/main/README.md#architecture), [`ARCHITECTURE.md`](https://github.com/doublegate/RustyNES/blob/main/ARCHITECTURE.md) and [`docs/architecture.md`](https://github.com/doublegate/RustyNES/blob/main/docs/architecture.md). Parts of `docs/architecture.md` are kept as marked historical text (the pre-v2.0.0 scheduling model, an older crate list); where it says so, the subsystem documents are the current reference.
 
-## Decision: Tight Lockstep at PPU-Dot Resolution
-Three scheduling strategies were viable: (A) tight lockstep with PPU as master, (B) catch-up at CPU-instruction granularity, (C) hybrid. **Option A is selected.** 
+RustyNES is a Cargo workspace of focused crates. Three decisions carry the design.
 
-- The user's stated goal is cycle accuracy; lockstep is the only model that makes mid-instruction PPU events (sprite-zero hit, mid-scanline scroll writes, MMC3 IRQ at PPU dot 260) trivially correct rather than requiring per-quirk patches.
-- Mesen2 and ares — the two leading accuracy-first emulators — both use lockstep; this puts our design on the same axis they have validated.
-- The performance penalty is modest on modern hardware (≤ 2 ms per frame core work on a 2018-era laptop chip).
+## 1. One master clock
 
-## Workspace Shape (Cargo Workspace)
-The `no_std`-friendly chip stack + the glue core form the deterministic emulation foundation. The remaining crates are additive host/platform/tooling layers that never perturb the core's per-frame output. 
+A single cycle counter drives the CPU, PPU and APU at the region-exact ratios (3:1 on NTSC and Dendy, 3.2:1 on PAL). Each CPU cycle is clocked in two halves with the PPU caught up to each, so events inside an instruction are visible to the next bus access. See [[Scheduler]].
 
-```text
-crates/
-├── rustynes-core/           # Glue: NES struct, run loop, scheduler, save state, region config
-├── rustynes-cpu/            # Ricoh 2A03 CPU (6502 + interrupt logic). No PPU/APU deps.
-├── rustynes-ppu/            # 2C02 PPU. Depends on rustynes-mappers.
-├── rustynes-apu/            # 2A03 APU. Depends on rustynes-cpu only for DMC DMA hooks.
-├── rustynes-mappers/        # Cartridge + mapper trait + 172 mapper families.
-├── rustynes-frontend/       # winit + wgpu + cpal + egui desktop app.
-├── rustynes-netplay/        # GGPO-style rollback netplay (UDP + WebRTC).
-├── rustynes-script/         # Sandboxed Lua 5.4 scripting engine.
-├── rustynes-mobile/         # Shared UniFFI mobile bridge.
-└── rustynes-android/        # Android JNI platform glue.
-```
+## 2. The bus owns everything mutable
 
-### Why split this way
-- **Standalone components** so they can be fuzzed and benchmarked in isolation.
-- **`rustynes-mappers` standalone** so that adding a mapper does not touch CPU, PPU, or APU code.
-- **Bus ownership:** The bus type owns the PPU, APU, mapper, controllers, and WRAM. The CPU borrows the bus during `tick()`. This single choice avoids borrow-checker fights.
+`SystemBus` (named `LockstepBus` until v2.9.8) holds the PPU, APU, cartridge, work RAM and controllers, and the CPU borrows it one instruction at a time. This avoids the ownership cycle of the alternative, where the CPU holds the PPU but the PPU also needs the CPU bus.
 
-## Scheduling Model
+## 3. A one-directional dependency graph
 
-### The Master Clock is the PPU Dot
-NTSC: 5.369318 MHz. PAL: 5.320342 MHz. Dendy: 5.320342 MHz. The CPU advances 1/3 of the time on NTSC and Dendy, 1/3.2 on PAL. The APU clocks every other CPU cycle.
+The chip crates are `#![no_std]` with `alloc`, and the CPU, PPU and APU crates do not depend on one another. The mapper crate depends on the APU crate only for the VRC7 FM synthesizer, and `rustynes-core` ties the chips together and re-exports their public types, so downstream code depends on `rustynes-core`. Each chip can therefore be fuzzed and benchmarked on its own. Mapper IRQ logic lives in the mapper: the PPU reports A12 transitions and scanline events, and CPU-cycle counters tick on a per-cycle hook ([[Mapper-Ecosystem]]).
 
-```rust
-fn tick_one_dot(&mut self) {
-    self.ppu.tick(&mut self.ppu_bus);
-    self.dot_count += 1;
-    if self.dot_count % 3 == self.cpu_phase {
-        self.cpu_tick();
-    }
-}
-```
+## The crates
 
-### Bus Design
-The bus owns: PPU, APU, mapper (via cart), WRAM, controllers, open-bus latch. The CPU borrows `&mut Bus` during `tick()`. PPU and APU each get their own bus trait for the things they need:
-- `PpuBus`: `ppu_read/write` (delegates to mapper); `notify_a12` (mapper IRQ).
-- `ApuBus`: `dmc_read`; `dmc_halt_request` (queues DMA); `raise_irq`.
+| Crate | Role |
+| --- | --- |
+| `rustynes-cpu`, `rustynes-ppu`, `rustynes-apu` | The 6502, the 2C02 and the 2A03 audio unit |
+| `rustynes-mappers` | The cartridge, the mapper trait and the mapper families, expansion audio, the UNIF loader |
+| `rustynes-core` | The bus, scheduler, console (`Nes`) and save states |
+| `rustynes-frontend` | The desktop and browser application (binary `rustynes`) |
+| `rustynes-netplay` | Rollback netplay over UDP and WebRTC |
+| `rustynes-script` | Sandboxed Lua 5.4 |
+| `rustynes-cheevos`, `rustynes-ra` | RetroAchievements |
+| `rustynes-hdpack`, `rustynes-gfx-shaders` | HD packs and the shared WGSL shaders |
+| `rustynes-gamedb` | The per-game header-correction database |
+| `rustynes-mobile`, `rustynes-android`, `rustynes-ios` | The mobile bridge and platform glue |
+| `rustynes-libretro` | The RetroArch core |
+| `rustynes-cosim` | RustyNES as a co-simulation oracle for an external HDL design |
+| `rustynes-probe` | A deterministic re-simulation and divergence probe |
+| `rustynes-test-harness` | Integration tests and the accuracy oracles |
 
-### DMA Controller
-DMA only halts on a CPU read cycle. DMC DMA gets precedence over OAM DMA. Load and reload DMC DMA are strictly separated to preserve accurate `$4015` observable side-effects.
+The [`crates/`](https://github.com/doublegate/RustyNES/tree/main/crates) directory is the current list.
 
-## Module Boundaries and Key Invariants
-- **CPU never touches PPU or APU directly.** Always through the bus, which already has them synced.
-- **PPU owns its 2 KB internal VRAM** but reads CHR through the mapper. 
-- **APU owns its register state and channel timers**, and asks the CPU bus for DMC sample bytes via a DMA request channel.
-- **Mappers see two independent buses**: CPU bus (`$4020-$FFFF`) and PPU bus (`$0000-$1FFF` + `$2000-$3FFF`).
-- **Open-bus state belongs to the device that drives the bus.** 
-- **Region timing is data, not a build-time fork.** 
+## Determinism contract
 
-## Concurrency Model
-The core is single-threaded. Frontend runs the audio callback on cpal's audio thread, which reads from a lock-free SPSC ring buffer that the run-loop thread fills. Rendering (wgpu) and emulator stepping share the main thread; `winit`'s event loop drives `Nes::run_frame()`.
+The same seed, ROM and input sequence give a bit-identical framebuffer and audio. The CPU/PPU power-on alignment comes from a seeded generator, and reset preserves it. Anything non-deterministic (wall-clock pacing, audio rate control, run-ahead orchestration) lives in the frontend, not the core. Since v3.0.0 a change that alters any frame, sample or bus cycle relative to the last release raises an emulation epoch that movies and netplay check ([ADR 0045](https://github.com/doublegate/RustyNES/blob/main/docs/adr/0045-a-core-timing-epoch-guards-movies-and-netplay.md)).
 
-## Determinism Contract
-The scheduler is fully deterministic given:
-- A fixed `cpu_phase` (chosen at power-cycle from a seedable PRNG).
-- A fixed initial WRAM pattern (deterministic seeded fill).
-- A fixed sequence of controller inputs.
-- A fixed initial DMA get/put phase.
-- A fixed region timing profile and reset/power-up mode.
+## Subsystem pages
 
-This guarantees that save/load round-trips and a re-played input sequence produce **bit-identical framebuffer + audio output.** Required for TAS playback, regression tests, and rollback netplay.
+[[CPU-2A03]], [[PPU-2C02]], [[APU-Mixer]], [[Mapper-Ecosystem]], [[Frontend-Architecture]].

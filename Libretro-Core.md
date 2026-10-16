@@ -1,45 +1,19 @@
 # Libretro Core
 
-The `rustynes-libretro` crate provides a cycle-accurate NES emulation core for the RetroArch ecosystem. It integrates RustyNES's 100% AccuracyCoin core natively into any frontend supporting the libretro API.
+**Specification:** [`docs/libretro/architecture.md`](https://github.com/doublegate/RustyNES/blob/main/docs/libretro/architecture.md), [`implementation_specifics.md`](https://github.com/doublegate/RustyNES/blob/main/docs/libretro/implementation_specifics.md) and [`advanced_features.md`](https://github.com/doublegate/RustyNES/blob/main/docs/libretro/advanced_features.md). **Crate:** `crates/rustynes-libretro`.
 
-## Core Features
+`rustynes-libretro` packages the RustyNES core for RetroArch and other libretro frontends. It is a thin wrapper: the emulation is the same `no_std` core as every other platform, and the wrapper uses `std` only for the host side. The README lists the core as published by the libretro buildbot.
 
-- **Cycle-Accurate Emulation:** Fully integrated with `rustynes-core`, maintaining lockstep PPU/CPU timing.
-- **Dynamic Audio Sync:** Accurate 44.1kHz audio sampling matching the RustyNES native stream.
-- **Save States & Rollback:** Deterministic snapshotting (`on_serialize`/`on_unserialize`) and memory mappers for robust save states, rollback netplay, and run-ahead.
-- **RetroAchievements Compatibility:** Exposed WRAM, VRAM, and SRAM hooks enable full integration with RetroAchievements (`get_memory_data` and `get_memory_size`).
-- **Direct Memory Mapping:** Direct integration bypassing opaque binds to support advanced RetroArch features safely.
+## What it supports
 
-## Architecture
+The specification documents each feature; among them are memory maps for RetroAchievements and RetroArch cheats, deterministic serialization for save states and RetroArch's rollback netplay, the Famicom Disk System with disk control, Vs. System boards including two-screen DualSystem presentation, four controller ports with the Four Score and the Zapper, and native Game Genie cheats.
 
-The libretro core acts as an API bridge:
-- **`RustyNesLibretro` Struct:** Manages initialization and cleanup, wrapping a safe instance of `Nes`.
-- **`on_run`:** Executes `nes.run_frame()`, fetching input via RetroArch's Joypad API and pushing video output to `VideoContext`.
-- **Video Buffer:** Overcomes Libretro's `XRGB8888` pixel format endianness by translating the core's native `RGBA8` output linearly without allocation overhead (swaps R and B channels).
+## Building
 
-## Compiling the Core
+The crate `Makefile` builds the `rustynes_libretro` shared library (`.so`, `.dylib` or `.dll`) for the host platform, plus a static library for platforms whose RetroArch links cores statically. The core is built to unwind on a panic so that a fault can be contained at the core boundary instead of aborting RetroArch.
 
-The core uses a dedicated `Makefile` to target standard cross-compilation endpoints natively:
+The libretro buildbot builds the core from the repository's `.gitlab-ci.yml`, whose Rust toolchain must match `rust-toolchain.toml`; a CI job fails if they differ.
 
-```bash
-cd crates/rustynes-libretro
-make
-```
+## Upstream
 
-The output will be the shared library appropriate for your platform (`rustynes_libretro.so`, `rustynes_libretro.dylib`, or `rustynes_libretro.dll`). 
-
-## Upstream Synchronization
-
-RustyNES is integrated into the upstream libretro buildbots.
-
-### Maintenance Workflow
-
-To push new features or metadata updates upstream to `libretro-super` or `docs`:
-
-1. **Re-fork**: Always fork fresh from upstream `master`.
-2. **Clone & Branch**: `git checkout -b update-rustynes-recipe`
-3. **Commit**: Modify recipes/docs with strict alphabetical ordering (e.g., in `recipes/apple/crates.conf`).
-4. **Pull Request**: Open a PR directly to upstream.
-5. **Delete Fork**: Delete the fork after successful merge to maintain a clean workspace.
-
-See `docs/libretro/UPSTREAM_SYNC.md` for complete details.
+RetroArch identifies the core through a `.info` file maintained in `libretro-super`, and its user documentation lives in libretro's `docs` repository. The procedure for updating both is [`docs/libretro/UPSTREAM_SYNC.md`](https://github.com/doublegate/RustyNES/blob/main/docs/libretro/UPSTREAM_SYNC.md). [`WALKTHROUGH.md`](https://github.com/doublegate/RustyNES/blob/main/docs/libretro/WALKTHROUGH.md) is a historical record of the first implementation, not the current specification.

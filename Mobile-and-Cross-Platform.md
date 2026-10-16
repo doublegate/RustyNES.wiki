@@ -1,48 +1,31 @@
 # Mobile and Cross-Platform
 
-RustyNES ports to mobile (Android and iOS) the same way it ports to the browser: the pure-Rust, byte-identical core is unchanged, and only a new *host* is written. Nothing touches the chip stack or the emitted-frame/sample contract, so **AccuracyCoin 100% (139/139)** holds on host CI.
+**Specifications:** [`docs/android.md`](https://github.com/doublegate/RustyNES/blob/main/docs/android.md), [`docs/ios.md`](https://github.com/doublegate/RustyNES/blob/main/docs/ios.md). **Decisions:** [ADR 0024](https://github.com/doublegate/RustyNES/blob/main/docs/adr/0024-mobile-bridge-and-hybrid-android-host.md) (the shared bridge), [ADR 0026](https://github.com/doublegate/RustyNES/blob/main/docs/adr/0026-ios-host-and-shim.md) (the iOS host), [ADR 0035](https://github.com/doublegate/RustyNES/blob/main/docs/adr/0035-rustynes-is-permanently-non-commercial.md) (no monetization).
 
-## Shared Mobile Architecture
+Every platform runs the same core. A port adds a new host around it and never changes the chip crates or what they emit.
 
-```text
-  Android App (Kotlin)                   iOS App (SwiftUI)
-           │                                      │
-           │ drives the core via UniFFI           │ drives the core via UniFFI
-           ▼                                      ▼
-  rustynes-android (JNI)                  rustynes-ios (Metal/CoreAudio)
-           │                                      │
-           └──────────────────┬───────────────────┘
-                              │
-                    rustynes-mobile (shared)
-                              │
-                    rustynes-core (no_std)
-```
+## Platforms at v3.2.0
 
-- **`crates/rustynes-mobile`**: The platform-agnostic bridge. Owns the typed control surface over `rustynes_core::Nes` and lets UniFFI generate the Kotlin (Android) and Swift (iOS) bindings from the `#[uniffi::export]` surface.
-- **Determinism & data**:
-  - Input converges on the **single late-latched `Buttons` mask per port**, exactly as the desktop and wasm hosts do. Touch and hardware gamepad are indistinguishable to the core.
-  - Save-states use the **platform-independent `.rns` format**, so a state saved on desktop loads on Android and iOS, preserving cross-play.
-  - **No commercial ROMs are ever bundled.**
+The README's [platform table](https://github.com/doublegate/RustyNES/blob/main/README.md#platforms) is the current reference. In summary:
 
-## Android Host
+| Platform | How it is distributed |
+| --- | --- |
+| Linux, Windows, macOS (Apple silicon) | Release binaries; other desktop targets build from source |
+| Browser (WebAssembly) | [Hosted build](https://doublegate.github.io/RustyNES/), also buildable locally |
+| Android | APKs on GitHub Releases (sideload) |
+| iOS / iPadOS | TestFlight |
+| RetroArch | The libretro core ([[Libretro-Core]]) |
 
-The Android host (`rustynes-android`) uses a Jetpack Compose shell that drives the core through the generated `NesController`.
+A GPU with a `wgpu` backend is required: Vulkan, Metal, DX12, or WebGPU / WebGL2 in the browser.
 
-- **Glue**: Carries only the narrow JNI/surface/audio glue UniFFI can't express (e.g., `ANativeWindow` → wgpu, AAudio sink).
-- **Prerequisites**: `rustup target add aarch64-linux-android x86_64-linux-android`, `cargo-ndk`.
-- **Distribution**: Currently distributed via GitHub-Releases sideload. Google Play launch is deferred to v2.1.0. Emulators are allowed on Google Play given no bundled ROMs.
+## The mobile architecture
 
-## iOS / iPadOS Host
+- **`rustynes-mobile`** is the shared bridge: a typed control surface over the core from which UniFFI generates both the Kotlin and the Swift bindings.
+- **`rustynes-android`** adds the JNI/NDK glue UniFFI cannot express (the surface and the audio sink) under a Jetpack Compose app in `android/`.
+- **`rustynes-ios`** adds the Metal surface and CoreAudio glue under a SwiftUI app in `ios/`.
 
-The iOS / iPadOS application is a thin native SwiftUI shell over the byte-identical Rust core.
+Both apps render through `wgpu` with the shared shader stack, and save states use the same platform-independent format as the desktop. No ROMs are bundled.
 
-- **Glue**: `rustynes-ios` adds only the hot glue UniFFI cannot express over a C ABI (Metal surface lifecycle, CoreAudio sink).
-- **Metal Surface**: The shim builds a surface from the `UIView` pointer (the SwiftUI `MTKView`) via a raw-window-handle 0.6 `UiKit` handle. wgpu-hal reads `view.layer` and drives Metal without needing an `objc2` dependency.
-- **Audio**: `AudioSink` opens a cpal CoreAudio output stream fed by a lock-free SPSC ring. `AVAudioSession` is configured Swift-side.
-- **Tools**: Includes creator/power tools like Cheats, a read-only debugger inspector, a TAStudio piano-roll, foreign movie import, and a host audio-depth DSP.
+## Store listings
 
-## WebAssembly Frontend
-
-The web frontend builds via Trunk (`trunk build --release`). 
-
-The WASM frontend (`crates/rustynes-frontend/web`) runs the same core inside a browser canvas, providing a playable demo and lightweight embed capabilities.
+RustyNES is permanently non-commercial (ADR 0035). No app-store launch has happened; a free store listing, with no ads, tracking or paid unlock, may follow after the mobile apps are run on real devices as part of the v3.x hardware-verification plan ([`to-dos/plans/v3.x-hardware-verification-plan.md`](https://github.com/doublegate/RustyNES/blob/main/to-dos/plans/v3.x-hardware-verification-plan.md)). That is a plan, not a release.

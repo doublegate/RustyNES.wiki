@@ -1,26 +1,23 @@
 # Netplay and Rollback
 
-**References:** `docs/netplay-webrtc.md`
+**Specification:** [`docs/netplay-webrtc.md`](https://github.com/doublegate/RustyNES/blob/main/docs/netplay-webrtc.md). **Crate:** `crates/rustynes-netplay`. **Deployable signaling bundle:** [`deploy/`](https://github.com/doublegate/RustyNES/tree/main/deploy).
 
-RustyNES features a robust rollback netplay engine capable of deterministic multi-player experiences. The implementation leverages UDP for native environments and WebRTC for the browser, unified by a central snapshot/restore architecture.
+RustyNES has GGPO-style rollback netplay for two to four players, over UDP on native builds and WebRTC data channels in the browser, with room codes, STUN/TURN NAT traversal and spectators.
 
-## Architecture
+## How rollback works
 
-The netplay engine relies on the deterministic guarantee of the RustyNES core. Because the emulator is purely functional from frame-to-frame (given the same input), we can safely "roll back" to a previous state when a remote player's inputs arrive late.
+Rollback depends on the core's determinism contract: the same state and inputs always produce the same next frame. Each peer runs ahead on predicted remote input. When a remote input arrives that differs from the prediction, the session restores a snapshot from the last confirmed frame and re-simulates up to the present. The rollback session is transport-agnostic: it sends and polls messages, and UDP or WebRTC carries them.
 
-### Transport Layers
-- **Native:** A 3-4 player UDP mesh handles direct IP connections. 
-- **Web (WASM):** WebRTC provides peer-to-peer data channels for browser clients.
-- **Signaling:** The project includes a deployable WebSocket relay (with a Caddy TLS proxy and coturn STUN/TURN) to negotiate WebRTC and UDP connections across NATs.
+## Peers must be running the same machine
 
-### The Rollback System
-- The frontend holds an exact `.rns` snapshot of the core at the "confirmed" frame.
-- When an input arrives from the future (from the local player) but remote inputs are missing, the frontend predicts remote inputs (usually holding the last known state) and advances the core.
-- When the remote inputs finally arrive, the frontend:
-  1. Restores the `.rns` snapshot from the confirmed frame.
-  2. Re-simulates every frame up to the current frame instantly.
-- Because the core is extremely fast (≤ 2 ms/frame headless), it can re-simulate multiple frames within a single 16.6ms window, making rollback invisible to the user.
+A session is refused, with its reason, unless the peers match on:
 
-## Run-Ahead
+- the ROM;
+- the emulation options that change what the console computes (console model, chip revisions, power-on state, overclock, sprite limit and the rest; [ADR 0044](https://github.com/doublegate/RustyNES/blob/main/docs/adr/0044-movies-and-netplay-carry-the-emulation-options.md));
+- the emulation epoch, which rises whenever a release changes emulated output ([ADR 0045](https://github.com/doublegate/RustyNES/blob/main/docs/adr/0045-a-core-timing-epoch-guards-movies-and-netplay.md)).
 
-Run-ahead is built on the same snapshot/restore infrastructure used for netplay. By calculating the input latency of a specific game, the frontend can instantly run the emulator ahead by N frames to hide input lag, achieving better-than-original hardware responsiveness on modern displays.
+The wire protocol is versioned. At v3.2.0 it is protocol 8, which added batched input retransmission; a peer on an older protocol is refused as another emulator version rather than left to time out. Peers on releases before v3.0.0 cannot give that reason and may simply time out.
+
+## Related
+
+Run-ahead uses the same snapshot and restore machinery but is disabled during netplay ([[Frontend-Architecture]]). The specification records which parts of the browser path have been verified in live sessions and which have not.
